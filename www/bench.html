@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>v86 bench</title>
+<pre id="log" style="white-space:pre-wrap;font:11px monospace"></pre>
+<script src="v86/libv86.js"></script>
+<script>
+// ?os=alpine|debian&mem=MiB&net=1&relay=wisp://...  — results land in window.BENCH (marker -> ms since page start)
+const q = new URLSearchParams(location.search);
+const os = q.get('os') || 'alpine', mem = +(q.get('mem') || 128), net = q.get('net') === '1';
+const T0 = performance.now();
+window.BENCH = { os, mem, net, marks: {}, lines: [], done: false, error: null };
+const logEl = document.getElementById('log');
+const opts = {
+  wasm_path: 'v86/v86.wasm', memory_size: mem * 1024 * 1024, vga_memory_size: 2 * 1024 * 1024,
+  bios: { url: 'v86/seabios.bin' }, vga_bios: { url: 'v86/vgabios.bin' }, bzimage: { url: 'bzImage' },
+  autostart: true, disable_keyboard: true, disable_mouse: true, disable_speaker: true,
+};
+const base = 'console=ttyS0 loglevel=3 tsc=reliable ip=192.168.86.100::192.168.86.1:255.255.255.0::eth0:off' + (net ? ' NET=1' : '');
+if (os === 'alpine') { opts.initrd = { url: 'alpine-initrd.gz' }; opts.cmdline = base + ' rdinit=/init.sh'; }
+else { opts.hda = { url: 'debian.ext2', async: q.get('async') === '1' }; opts.cmdline = base + ' root=/dev/sda rw rootfstype=ext2 init=/init.sh'; }
+if (net) opts.net_device = { type: 'ne2k', relay_url: q.get('relay'), dns_method: 'doh' };
+const emu = new V86(opts);
+emu.add_listener('emulator-loaded', () => { BENCH.marks.LOADED = performance.now() - T0; });
+let line = '';
+const dec = new TextDecoder();
+emu.add_listener('serial0-output-byte', b => {
+  const c = dec.decode(new Uint8Array([b]), { stream: true });
+  if (c !== '\n') { line += c; return; }
+  const t = performance.now() - T0, l = line.replace(/\r/g, ''); line = '';
+  BENCH.lines.push([Math.round(t), l.slice(0, 300)]);
+  if (BENCH.lines.length > 4000) BENCH.lines.splice(100, 1);
+  logEl.textContent += l + '\n';
+  const m = /^@@([A-Z0-9_]+)(.*)$/.exec(l);
+  if (m) { BENCH.marks[m[1]] = Math.round(t); BENCH.marks[m[1] + '_TXT'] = m[2].trim(); if (m[1] === 'DONE') BENCH.done = true; }
+});
+window.addEventListener('error', e => { BENCH.error = String(e.message); });
+</script>

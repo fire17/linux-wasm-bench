@@ -1,0 +1,33 @@
+name: bench
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '22.11.0' }
+      - name: Build images (kernel, Alpine i686 initrd, Debian 13 i386 ext2)
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y flex bison libelf-dev bc cpio zstd e2fsprogs >/dev/null
+          bash build/build.sh www
+          ls -l www www/v86
+      - name: Install bench deps (exact top-level pins; transitive resolved as of 2026-11-14)
+        working-directory: bench
+        run: |
+          npm install --no-audit --no-fund --before=2026-11-14
+          npx playwright install --with-deps chromium webkit >/dev/null
+      - name: Run benchmarks
+        working-directory: bench
+        run: |
+          node serve.mjs ../www > serve.log 2>&1 &
+          npx wisp-js-server -H 127.0.0.1 -P 5001 -L WARN > wisp.log 2>&1 &
+          sleep 3
+          node run.mjs 2>&1 | tee run.log
+          echo '--- SIZES'; cat ../www/SIZES
+          echo '--- wisp log tail'; tail -20 wisp.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: results, path: "bench/results.json\nbench/run.log\nwww/SIZES\nwww/kernel.config" }
