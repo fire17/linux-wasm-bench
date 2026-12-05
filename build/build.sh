@@ -21,8 +21,9 @@ cd "$W"
 fetch() { curl -fsSLo "$2" "$1"; echo "$3  $2" | sha256sum -c -; }
 
 # --- v86 runtime ---
-fetch "https://unpkg.com/v86@$V86VER/build/libv86.js" "$OUT/v86/libv86.js" 2f0c4150f266415b754a84a32e6f8e4c975a1d3abb94c78b047fa30027db1ef1
-fetch "https://unpkg.com/v86@$V86VER/build/v86.wasm" "$OUT/v86/v86.wasm" e257912c4a1129e36a86c1e2df69904ab969d87bffd24aa6676e84d6ddffc1c6
+# npm pack verifies the tarball against the registry integrity (sha512) for this exact version
+(mkdir v86pkg && cd v86pkg && npm pack -q "v86@$V86VER" >/dev/null && tar -xzf "v86-$V86VER.tgz")
+cp v86pkg/package/build/libv86.js v86pkg/package/build/v86.wasm "$OUT/v86/"
 fetch "https://raw.githubusercontent.com/copy/v86/$V86COMMIT/bios/seabios.bin" "$OUT/v86/seabios.bin" 73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98
 fetch "https://raw.githubusercontent.com/copy/v86/$V86COMMIT/bios/vgabios.bin" "$OUT/v86/vgabios.bin" a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880
 sha256sum "$OUT"/v86/*
