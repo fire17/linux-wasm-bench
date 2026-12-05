@@ -9,7 +9,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '22.11.0' }
-      - run: bash build/fetch64.sh www
+      - run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y genisoimage zstd file >/dev/null
+          bash build/fetch64.sh www
       - working-directory: bench
         run: |
           npm install --no-audit --no-fund --before=2026-11-14

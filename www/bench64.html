@@ -15,6 +15,7 @@ const opts = {
   cdrom: { url: 'alpine-virt-x86_64.iso', async: q.get('async') === '1' },
   autostart: true, disable_keyboard: true, disable_mouse: true, disable_speaker: true,
 };
+if (q.get('codex') === '1') opts.hda = { url: 'codex.iso', async: true };
 if (net) opts.net_device = { type: q.get('nic') || 'ne2k', relay_url: q.get('relay'), dns_method: 'doh' };
 const emu = new V86(opts);
 let buf = '', line = '', state = 'boot';
@@ -25,6 +26,11 @@ const script = [
   'echo "@@MEM $(grep -E "MemTotal|MemAvailable" /proc/meminfo | tr -s " " | tr "\\n" " ")"',
   'echo "@@CPU_START"; dd if=/dev/zero bs=1M count=16 2>/dev/null | md5sum; echo "@@CPU_END"',
 ];
+if (q.get('codex') === '1') script.push(
+  'modprobe sd_mod 2>&1; sleep 1; mkdir -p /mnt/c; mount -t iso9660 -o ro /dev/sda /mnt/c && ls -la /mnt/c',
+  'echo "@@CODEX_START"; /mnt/c/codex --version; echo "@@CODEX_END rc=$?"',
+  'echo "@@CODEXA64_START"; /mnt/c/codex-aarch64 --version; echo "@@CODEXA64_END rc=$?"',
+  'echo "@@MEMC $(grep -E "MemAvailable" /proc/meminfo | tr -s " ")"');
 if (net) script.push(
   'for i in eth0; do ip link set $i up; udhcpc -i $i -n -q -t 5 >/dev/null 2>&1; done; ip -4 addr show eth0 | grep inet',
   'echo http://dl-cdn.alpinelinux.org/alpine/v3.19/main > /etc/apk/repositories; echo http://dl-cdn.alpinelinux.org/alpine/v3.19/community >> /etc/apk/repositories',
