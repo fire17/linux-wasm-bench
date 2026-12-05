@@ -13,11 +13,11 @@ if grep -q 'NET=1' /proc/cmdline; then
   if command -v apk >/dev/null; then apk update; RC=$?; else apt-get -q update; RC=$?; fi
   echo "@@NET_END rc=$RC"
   if [ "$RC" = 0 ] && command -v apt-get >/dev/null; then
-    echo "@@APT_START"; DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl; echo "@@APT_END rc=$?"
+    echo "@@APT_START"; DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl nodejs; node -e 'console.log("node",process.version,process.arch)'; echo "@@APT_END rc=$?"
     echo "@@HTTPS $(curl -sS -o /dev/null -w '%{http_code}' https://deb.debian.org/debian/ 2>&1)"
   fi
   if [ "$RC" = 0 ] && command -v apk >/dev/null; then
-    echo "@@APK_START"; apk add -q python3; echo "@@APK_END rc=$?"; python3 --version
+    echo "@@APK_START"; apk add -q python3 nodejs; echo "@@APK_END rc=$?"; python3 --version; node -e 'console.log("node",process.version,process.arch)'
   fi
 fi
 echo "@@MEM2 $(grep MemAvailable /proc/meminfo | tr -s ' ')"

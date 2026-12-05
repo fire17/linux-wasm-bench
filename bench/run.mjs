@@ -45,10 +45,9 @@ for (const [bname, bt] of [['chromium', chromium], ['webkit', webkit]]) {
   const browser = await bt.launch();
   await v86case(browser, bname, 'alpine', 128, false, 240);
   await v86case(browser, bname, 'debian', 256, false, 400);
-  await jslinux(browser, bname);
   if (bname === 'chromium') {
-    await v86case(browser, bname, 'alpine', 128, true, 400);
-    await v86case(browser, bname, 'debian', 256, true, 1500);
+    await v86case(browser, bname, 'alpine', 384, true, 600);
+    await v86case(browser, bname, 'debian', 384, true, 1500);
   }
   await browser.close();
 }
