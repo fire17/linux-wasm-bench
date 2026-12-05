@@ -1,5 +1,5 @@
 name: bench
-on: { push: { branches: [main] }, workflow_dispatch: {} }
+on: { push: { branches: [main], paths: ['build/build.sh', 'build/init.sh', 'bench/run.mjs', 'www/bench.html'] }, workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   bench:

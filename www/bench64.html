@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>v86_64 bench</title>
+<pre id="log" style="white-space:pre-wrap;font:11px monospace"></pre>
+<script src="v8664/v86_all.js"></script>
+<script>
+// v86_64 fork (long mode) booting the Alpine 3.19.9 x86_64 virt ISO; ?net=1&relay=wisp://...
+const q = new URLSearchParams(location.search);
+const net = q.get('net') === '1', mem = +(q.get('mem') || 512);
+const T0 = performance.now();
+window.BENCH = { os: 'v86_64-alpine-x86_64', mem, net, marks: {}, lines: [], done: false, error: null };
+const opts = {
+  wasm_path: 'v8664/v86.wasm', memory_size: mem * 1024 * 1024, vga_memory_size: 8 * 1024 * 1024,
+  bios: { url: 'v86/seabios.bin' }, vga_bios: { url: 'v86/vgabios.bin' },
+  cdrom: { url: 'alpine-virt-x86_64.iso', async: q.get('async') === '1' },
+  autostart: true, disable_keyboard: true, disable_mouse: true, disable_speaker: true,
+};
+if (net) opts.net_device = { type: q.get('nic') || 'ne2k', relay_url: q.get('relay'), dns_method: 'doh' };
+const emu = new V86(opts);
+let buf = '', line = '', state = 'boot';
+const mark = (k, txt) => { BENCH.marks[k] = Math.round(performance.now() - T0); if (txt) BENCH.marks[k + '_TXT'] = txt; };
+const send = s => emu.serial0_send(s);
+const script = [
+  'echo "@@BOOTED arch=$(uname -m) kernel=$(uname -r) $(grep PRETTY_NAME /etc/os-release)"',
+  'echo "@@MEM $(grep -E "MemTotal|MemAvailable" /proc/meminfo | tr -s " " | tr "\\n" " ")"',
+  'echo "@@CPU_START"; dd if=/dev/zero bs=1M count=16 2>/dev/null | md5sum; echo "@@CPU_END"',
+];
+if (net) script.push(
+  'for i in eth0; do ip link set $i up; udhcpc -i $i -n -q -t 5 >/dev/null 2>&1; done; ip -4 addr show eth0 | grep inet',
+  'echo http://dl-cdn.alpinelinux.org/alpine/v3.19/main > /etc/apk/repositories; echo http://dl-cdn.alpinelinux.org/alpine/v3.19/community >> /etc/apk/repositories',
+  'echo "@@NET_START"; apk update; echo "@@NET_END rc=$?"',
+  'echo "@@APK_START"; apk add -q python3; echo "@@APK_END rc=$?"',
+  'echo "@@PY_START"; python3 -c "print(sum(i*i for i in range(200000)))"; echo "@@PY_END"');
+script.push('echo "@@DONE"');
+emu.add_listener('serial0-output-byte', b => {
+  const c = String.fromCharCode(b); buf += c; if (buf.length > 4000) buf = buf.slice(-2000);
+  if (c === '\n') {
+    const l = line.replace(/\r/g, ''); line = '';
+    BENCH.lines.push([Math.round(performance.now() - T0), l.slice(0, 300)]);
+    document.getElementById('log').textContent += l + '\n';
+    const m = /^@@([A-Z0-9_]+)(.*)$/.exec(l);
+    if (m) { mark(m[1], m[2].trim()); if (m[1] === 'DONE') BENCH.done = true; }
+  } else line += c;
+  if (state === 'boot' && /login: $/.test(buf)) { mark('LOGIN_PROMPT'); state = 'login'; buf = ''; send('root\n'); }
+  else if (state === 'login' && /# $/.test(buf)) { mark('SHELL'); state = 'run'; send(script.join('\n') + '\n'); }
+});
+</script>
